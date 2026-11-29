@@ -44,6 +44,7 @@ import { PresenceRosterPanel } from "./presence-roster";
 import { ShortcutsHelpPanel } from "./shortcuts-help";
 import { OutlineViewPanel } from "./outline-view";
 import { RecentModificationsPanel } from "./recent-modifications";
+import { setUpToolbar } from "./toolbar";
 import { AdminPanel } from "./admin";
 import { ShareDialog, clearJoinHash, joinTokenFromHash, renderJoinForm } from "./share";
 
@@ -507,28 +508,32 @@ async function renderApp(): Promise<void> {
         <h1>DualPen</h1>
         <div class="header-right">
           <span id="user-info"></span>
-          ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
-          ${isGuest ? "" : '<button id="recent-btn" type="button">Recently modified</button>'}
-          <button id="logout-btn" type="button">Log out</button>
+          <div id="global-toolbar" class="global-toolbar" role="toolbar" aria-label="Global">
+            ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
+            ${isGuest ? "" : '<button id="recent-btn" type="button">Recently modified</button>'}
+            <button id="logout-btn" type="button">Log out</button>
+          </div>
         </div>
       </header>
       <div class="panes">
         <section id="tree-pane" aria-label="File tree">
-          <div class="tree-toolbar">
-            <button id="new-folder-btn" type="button">New folder</button>
-            <button id="new-doc-btn" type="button">New document</button>
-            <button id="import-zip-btn" type="button">Import zip</button>
-            <input type="file" id="import-zip-input" accept=".zip" class="visually-hidden" />
-            <button id="export-zip-btn" type="button">Export zip</button>
+          <div id="folder-toolbar" class="folder-toolbar" role="toolbar" aria-label="Folder">
+            <div class="tree-toolbar">
+              <button id="new-folder-btn" type="button">New folder</button>
+              <button id="new-doc-btn" type="button">New document</button>
+              <button id="import-zip-btn" type="button">Import zip</button>
+              <button id="export-zip-btn" type="button">Export zip</button>
+            </div>
+            <div class="tree-toolbar tree-toolbar-secondary">
+              <button id="rename-btn" type="button" disabled>Rename</button>
+              <button id="move-btn" type="button" disabled>Move</button>
+              <button id="paste-btn" type="button" disabled hidden>Paste here</button>
+              <button id="cancel-move-btn" type="button" hidden>Cancel move</button>
+              <button id="delete-btn" type="button" disabled>Delete</button>
+              <button id="export-selected-zip-btn" type="button" disabled>Export selected as zip</button>
+            </div>
           </div>
-          <div class="tree-toolbar tree-toolbar-secondary">
-            <button id="rename-btn" type="button" disabled>Rename</button>
-            <button id="move-btn" type="button" disabled>Move</button>
-            <button id="paste-btn" type="button" disabled hidden>Paste here</button>
-            <button id="cancel-move-btn" type="button" hidden>Cancel move</button>
-            <button id="delete-btn" type="button" disabled>Delete</button>
-            <button id="export-selected-zip-btn" type="button" disabled>Export selected as zip</button>
-          </div>
+          <input type="file" id="import-zip-input" accept=".zip" class="visually-hidden" tabindex="-1" />
           <p id="move-status" class="tree-move-status" role="status"></p>
           <div id="tree-container"></div>
           <div id="tree-announcer" role="status" class="visually-hidden"></div>
@@ -645,6 +650,7 @@ async function renderApp(): Promise<void> {
   });
 
   setUpMonaco();
+  for (const toolbar of document.querySelectorAll<HTMLElement>('[role="toolbar"]')) setUpToolbar(toolbar);
   setUpChat();
   setUpSettings();
   setUpMarkdownPreview();
