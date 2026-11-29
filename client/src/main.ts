@@ -43,6 +43,7 @@ import { attachDocCollaboratorsList, type DocCollaboratorsList } from "./doc-col
 import { PresenceRosterPanel } from "./presence-roster";
 import { ShortcutsHelpPanel } from "./shortcuts-help";
 import { OutlineViewPanel } from "./outline-view";
+import { RecentModificationsPanel } from "./recent-modifications";
 import { AdminPanel } from "./admin";
 import { ShareDialog, clearJoinHash, joinTokenFromHash, renderJoinForm } from "./share";
 
@@ -85,6 +86,7 @@ let markdownPreviewPanel: MarkdownPreviewPanel | null = null;
 let presenceRosterPanel: PresenceRosterPanel | null = null;
 let shortcutsHelpPanel: ShortcutsHelpPanel | null = null;
 let outlineViewPanel: OutlineViewPanel | null = null;
+let recentModificationsPanel: RecentModificationsPanel | null = null;
 let adminPanel: AdminPanel | null = null;
 let shareDialog: ShareDialog | null = null;
 let treeRefreshTimer: number | null = null;
@@ -506,6 +508,7 @@ async function renderApp(): Promise<void> {
         <div class="header-right">
           <span id="user-info"></span>
           ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
+          ${isGuest ? "" : '<button id="recent-btn" type="button">Recently modified</button>'}
           <button id="logout-btn" type="button">Log out</button>
         </div>
       </header>
@@ -668,6 +671,7 @@ async function renderApp(): Promise<void> {
     // keep the default; the server still enforces its own name
   }
   setUpPresenceRoster();
+  setUpRecentModifications();
   setUpAdmin();
   setUpShare();
   setUpTreePolling();
@@ -939,6 +943,21 @@ function setUpPresenceRoster(): void {
   });
 }
 
+function setUpRecentModifications(): void {
+  // Same guarded-singleton reasoning as the other panels above.
+  if (!recentModificationsPanel) {
+    recentModificationsPanel = new RecentModificationsPanel({
+      getNodeById: (id) => fileTree?.getNode(id) ?? null,
+      onOpenDocument: (node) => void openDocument(node),
+      announce,
+    });
+  }
+
+  document.querySelector<HTMLButtonElement>("#recent-btn")!.addEventListener("click", () => {
+    void recentModificationsPanel?.open();
+  });
+}
+
 function setUpShortcutsHelp(): void {
   // Same guarded-singleton reasoning as the other panels above.
   if (!shortcutsHelpPanel) {
@@ -1081,6 +1100,16 @@ window.addEventListener("keydown", (e) => {
 
   e.preventDefault();
   outlineViewPanel?.open();
+});
+
+// Alt+M: recently modified files. Members only: guests have access to just
+// one document, and the panel is never created for them.
+window.addEventListener("keydown", (e) => {
+  if (!isAltLetter(e, "m")) return;
+
+  e.preventDefault();
+  if (currentUser?.is_guest) return;
+  void recentModificationsPanel?.open();
 });
 
 // F1 (or Alt+F1 as a fallback, since some browsers/OSes intercept bare F1

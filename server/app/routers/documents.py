@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from server.app import chat_service, import_export_service, node_service, share_service
+from server.app import chat_service, import_export_service, modification_service, node_service, share_service
 from server.app.auth import get_current_user, get_guest_grant, require_member
 from server.app.db import get_db
 from server.app.models import User
@@ -60,11 +60,18 @@ async def get_document_content(node_id: str, db: AsyncSession = Depends(get_db))
 
 
 @router.put("/documents/{node_id}/content", response_model=NodeOut)
-async def put_document_content(node_id: str, payload: DocumentContentIn, db: AsyncSession = Depends(get_db)):
+async def put_document_content(
+    node_id: str,
+    payload: DocumentContentIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     try:
-        return await node_service.set_document_content(db, node_id, payload.content)
+        node = await node_service.set_document_content(db, node_id, payload.content)
     except node_service.NodeNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    await modification_service.record_edit(node_id, user.id, user.display_name)
+    return node
 
 
 @router.patch("/nodes/{node_id}", response_model=NodeOut)
