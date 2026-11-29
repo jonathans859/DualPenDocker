@@ -511,6 +511,8 @@ async function renderApp(): Promise<void> {
           <div id="global-toolbar" class="global-toolbar" role="toolbar" aria-label="Global">
             ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
             ${isGuest ? "" : '<button id="recent-btn" type="button">Recently modified</button>'}
+            <button id="settings-btn" type="button">Settings</button>
+            ${currentUser?.is_admin ? '<button id="admin-btn" type="button">Admin</button>' : ""}
             <button id="logout-btn" type="button">Log out</button>
           </div>
         </div>
@@ -545,8 +547,6 @@ async function renderApp(): Promise<void> {
             <span id="doc-collaborators" role="status"></span>
             ${isGuest ? "" : '<button id="share-btn" type="button">Share</button>'}
             <button id="outline-btn" type="button">Outline</button>
-            <button id="settings-btn" type="button">Settings</button>
-            ${currentUser?.is_admin ? '<button id="admin-btn" type="button">Admin</button>' : ""}
             <span id="save-status" role="status"></span>
           </div>
           <div id="editor-container" role="none"></div>
