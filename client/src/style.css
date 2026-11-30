@@ -139,6 +139,12 @@ textarea:focus-visible {
   gap: 12px;
 }
 
+.global-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
 .panes {
   display: flex;
   flex: 1;

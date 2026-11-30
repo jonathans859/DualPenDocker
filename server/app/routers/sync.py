@@ -10,7 +10,7 @@ from pycrdt import Doc, Text, YMessageType, YSyncMessageType, read_message
 from pycrdt.websocket import WebsocketServer
 from pycrdt.websocket.yroom import YRoom
 
-from server.app import chat_service, docstore, node_service, pubsub
+from server.app import chat_service, docstore, modification_service, node_service, pubsub
 from server.app.auth import SESSION_COOKIE_NAME, get_guest_grant, get_user_for_session_token
 from server.app.db import AsyncSessionLocal
 from server.app.models import User
@@ -152,6 +152,8 @@ class FastAPIChannel:
                     continue
             if self._read_only and _is_doc_write(message):
                 continue
+            if _is_live_edit(message):
+                modification_service.note_edit(self._doc_id, self._user.id, self._user.display_name)
             if message and message[0] == YMessageType.AWARENESS:
                 # YRoom.serve() fans this out to local clients itself; we only
                 # need to forward it to other processes.
@@ -220,6 +222,13 @@ def _is_doc_write(message: bytes) -> bool:
         and message[0] == YMessageType.SYNC
         and message[1] in (YSyncMessageType.SYNC_STEP2, YSyncMessageType.SYNC_UPDATE)
     )
+
+
+def _is_live_edit(message: bytes) -> bool:
+    """An update frame: the user actually changed the document. SYNC_STEP2 is
+    excluded on purpose, since every client sends one on connect just to
+    exchange state, and opening a file must not count as modifying it."""
+    return len(message) > 1 and message[0] == YMessageType.SYNC and message[1] == YSyncMessageType.SYNC_UPDATE
 
 
 def _read_varuint(data: bytes, i: int) -> tuple[int, int]:

@@ -14,8 +14,8 @@ screen-reader-accessible, so blind and sighted collaborators can edit documents 
   full panel, plus a paginated REST history endpoint. Server stores the chat history.
 - A "who's online" roster (`Alt+W` or the toolbar button) showing everyone connected app-wide and what document they're editing
 - Outline View (`Alt+O` or the Outline toolbar button) — a tree of the current document's headings; Enter or click jumps the cursor to that heading
-- Markdown preview (`Alt+R`) — renders the current document's source as sanitized HTML in
-  a modal.
+- Recently modified (`Alt+M` or the header button) — jump to documents edited in the last 30 days. Guest edits are recorded too, but guests can't open the list
+- Markdown preview (`Alt+R`) — renders the current document's source as sanitized HTML in a new tab.
 - A file tree with full keyboard navigation and standard shortcuts. Move, rename and delete files and folders. Deleting moves an item
   into an auto-created root "Trash" folder. Deleting an empty folder from trash permanently removes it. You can't delete files or non-empty folders, so no chance to lose data through deleting.
 - An in-app shortcut reference (`F1` / `Alt+F1`) listing every shortcut across the editor

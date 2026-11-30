@@ -80,6 +80,14 @@ class PresenceEntry(BaseModel):
     doc_path: list[str]
 
 
+class RecentModificationEntry(BaseModel):
+    doc_id: str
+    doc_name: str
+    doc_path: list[str]
+    modified_at: datetime.datetime
+    modified_by: list[str]
+
+
 class CreateFolderRequest(BaseModel):
     name: str
     parent_id: str | None = None

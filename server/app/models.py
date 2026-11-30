@@ -94,3 +94,15 @@ class GuestGrant(Base):
     read_only: Mapped[bool] = mapped_column(Boolean, default=False)
     # Plain column, not an FK: the link is deleted on revoke but the grant stays (see delete_share_link).
     link_id: Mapped[str] = mapped_column(String(64), index=True)
+
+
+class DocModification(Base):
+    """One user's edits to a document within one 10-minute modification window
+    (see modification_service). A window's rows share its window_start."""
+
+    __tablename__ = "doc_modifications"
+
+    doc_id: Mapped[str] = mapped_column(ForeignKey("nodes.id"), primary_key=True)
+    window_start: Mapped[datetime.datetime] = mapped_column(DateTime(timezone=True), primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    display_name: Mapped[str] = mapped_column(String(128))
