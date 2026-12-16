@@ -253,6 +253,85 @@ async def test_delete_document_rejected(user_client):
     assert resp.status_code == 200
 
 
+async def _trashed_doc(user_client, content: str) -> str:
+    trash = (await user_client.post("/api/folders", json={"name": "Trash", "parent_id": None})).json()
+    doc_id = (await user_client.post("/api/documents", json={"name": "doc.txt", "parent_id": trash["id"]})).json()["id"]
+    resp = await user_client.put(f"/api/documents/{doc_id}/content", json={"content": content})
+    assert resp.status_code == 200
+    return doc_id
+
+
+async def test_delete_empty_trashed_document_succeeds(user_client):
+    from sqlalchemy import select
+
+    from server.app import docstore
+    from server.app.db import AsyncSessionLocal
+    from server.app.models import ChatMessage, DocModification, Node
+
+    doc_id = await _trashed_doc(user_client, "")
+    async with AsyncSessionLocal() as db:
+        blob_path = (await db.execute(select(Node.blob_path).where(Node.id == doc_id))).scalar_one()
+        db.add(ChatMessage(doc_id=doc_id, user_id=1, display_name="Alice", body="hi"))
+        await db.commit()
+    assert docstore._blob_file(blob_path).exists()
+
+    resp = await user_client.delete(f"/api/nodes/{doc_id}")
+    assert resp.status_code == 204
+
+    remaining_ids = {n["id"] for n in (await user_client.get("/api/tree")).json()}
+    assert doc_id not in remaining_ids
+    assert not docstore._blob_file(blob_path).exists()
+    async with AsyncSessionLocal() as db:
+        assert (await db.execute(select(ChatMessage).where(ChatMessage.doc_id == doc_id))).first() is None
+        assert (await db.execute(select(DocModification).where(DocModification.doc_id == doc_id))).first() is None
+
+
+@pytest.mark.parametrize("content", [" ", "\n", "x"])
+async def test_delete_nonempty_trashed_document_rejected(user_client, content):
+    doc_id = await _trashed_doc(user_client, content)
+
+    resp = await user_client.delete(f"/api/nodes/{doc_id}")
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "document is not empty"
+    assert (await user_client.get(f"/api/documents/{doc_id}/content")).json()["content"] == content
+
+
+async def test_delete_trashed_document_uses_live_content(user_client, monkeypatch):
+    from server.app.routers import sync
+
+    doc_id = await _trashed_doc(user_client, "")
+    monkeypatch.setattr(sync, "get_live_content", lambda _id: " ")
+
+    resp = await user_client.delete(f"/api/nodes/{doc_id}")
+    assert resp.status_code == 400
+
+
+async def test_delete_trashed_document_open_by_someone_else_rejected(user_client, normal_user, monkeypatch):
+    from server.app.routers import sync
+
+    doc_id = await _trashed_doc(user_client, "")
+
+    async def _open_docs():
+        return {normal_user.id + 1000: (doc_id, "Bob")}
+
+    monkeypatch.setattr(sync, "get_all_open_docs_by_user", _open_docs)
+    resp = await user_client.delete(f"/api/nodes/{doc_id}")
+    assert resp.status_code == 409
+
+
+async def test_delete_trashed_document_open_by_requester_allowed(user_client, normal_user, monkeypatch):
+    from server.app.routers import sync
+
+    doc_id = await _trashed_doc(user_client, "")
+
+    async def _open_docs():
+        return {normal_user.id: (doc_id, "Alice")}
+
+    monkeypatch.setattr(sync, "get_all_open_docs_by_user", _open_docs)
+    resp = await user_client.delete(f"/api/nodes/{doc_id}")
+    assert resp.status_code == 204
+
+
 async def test_delete_404_for_missing_node(user_client):
     resp = await user_client.delete("/api/nodes/nonexistent")
     assert resp.status_code == 404

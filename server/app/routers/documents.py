@@ -8,6 +8,7 @@ from server.app import chat_service, import_export_service, modification_service
 from server.app.auth import get_current_user, get_guest_grant, require_member
 from server.app.db import get_db
 from server.app.models import User
+from server.app.routers import sync
 from server.app.schemas import (
     ChatMessageOut,
     CreateDocumentRequest,
@@ -91,14 +92,27 @@ async def update_node(node_id: str, payload: UpdateNodeRequest, db: AsyncSession
 
 
 @router.delete("/nodes/{node_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_node(node_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_node(
+    node_id: str,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
     try:
-        await node_service.delete_node(db, node_id)
+        node = await node_service.get_node(db, node_id)
+        if node.kind != "document":
+            await node_service.delete_node(db, node_id)
+            return
+        # The requester's own connection doesn't block: the client closes its
+        # editor before deleting, and live text is checked below either way.
+        open_docs = await sync.get_all_open_docs_by_user()
+        if any(doc_id == node_id and uid != user.id for uid, (doc_id, _name) in open_docs.items()):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="document is open by someone else")
+        await node_service.delete_empty_document(
+            db, node, share_service.trash_folder_name(), sync.get_live_content(node_id)
+        )
     except node_service.NodeNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
-    except node_service.NotAFolderError as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
-    except node_service.NotEmptyError as e:
+    except (node_service.NotAFolderError, node_service.NotEmptyError, node_service.NotInTrashError) as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 

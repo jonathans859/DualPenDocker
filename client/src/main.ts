@@ -390,12 +390,14 @@ async function moveToTrash(node: NodeOut): Promise<void> {
 async function deletePermanently(node: NodeOut): Promise<void> {
   if (!fileTree) return;
 
-  if (node.kind !== "folder" || !fileTree.isEmptyFolder(node.id)) {
-    announce(
-      node.kind !== "folder"
-        ? `Cannot permanently delete ${node.name}: files cannot be deleted, only moved to Trash.`
-        : `Cannot permanently delete ${node.name}: only empty folders can be permanently deleted.`,
-    );
+  if (node.kind === "folder" && !fileTree.isEmptyFolder(node.id)) {
+    announce(`Cannot permanently delete ${node.name}: only empty folders can be permanently deleted.`);
+    return;
+  }
+  // The server is the authority on whether a document is empty; this only
+  // saves closing the editor for nothing when the open document has text.
+  if (node.kind === "document" && currentDocument?.id === node.id && (currentModel?.getValueLength() ?? 0) > 0) {
+    announce(`Cannot permanently delete ${node.name}: only completely empty documents can be permanently deleted.`);
     return;
   }
 

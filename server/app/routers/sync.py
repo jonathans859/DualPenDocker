@@ -376,6 +376,15 @@ async def _handle_remote(doc_id: str, kind: bytes, payload: bytes) -> None:
             await broadcaster.publish(doc_id, pubsub.KIND_STATE, room.ydoc.get_update())
 
 
+def get_live_content(doc_id: str) -> str | None:
+    """The doc's in-memory text if a room for it is open on this process (it can
+    be ahead of disk by up to the flush debounce), else None."""
+    room = websocket_server.rooms.get(doc_id)
+    if room is None:
+        return None
+    return str(room.ydoc.get(TEXT_KEY, type=Text))
+
+
 def _persist_doc_id(doc_id: str, blob_path: str) -> None:
     room = websocket_server.rooms.get(doc_id)
     if room is None:
