@@ -15,6 +15,7 @@ const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       [`${ALT}+R`, "Open markdown preview of current document in a new tab"],
       [`${ALT}+O`, "Outline of headings in current document"],
       [`${ALT}+W`, "Announce who's online"],
+      [`${ALT}+M`, "Recently modified files"],
       ["Ctrl+M", "Toggle Tab moves focus vs. inserts tab (editor)"],
       [`F1 / ${ALT}+F1`, "Show this help"],
     ],
