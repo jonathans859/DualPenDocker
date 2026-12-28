@@ -97,6 +97,20 @@ export interface PresenceEntry {
   doc_path: string[];
 }
 
+export interface RecentModificationEntry {
+  doc_id: string;
+  doc_name: string;
+  doc_path: string[];
+  /** ISO timestamp: start of the document's latest 10-minute modification window. */
+  modified_at: string;
+  /** Everyone who edited it in the last 30 days, in the order they first did. */
+  modified_by: string[];
+}
+
+export function recentModifications(): Promise<RecentModificationEntry[]> {
+  return request("/recent-modifications");
+}
+
 export function presence(): Promise<PresenceEntry[]> {
   return request("/presence");
 }

@@ -37,12 +37,17 @@ import {
   loadAccessibilitySupportPref,
   loadFontFamily,
   loadFontSize,
+  loadScreenReaderLines,
+  loadWordWrapPref,
+  saveWordWrapPref,
 } from "./settings";
 import { MarkdownPreviewPanel } from "./markdown-preview";
 import { attachDocCollaboratorsList, type DocCollaboratorsList } from "./doc-collaborators";
 import { PresenceRosterPanel } from "./presence-roster";
 import { ShortcutsHelpPanel } from "./shortcuts-help";
 import { OutlineViewPanel } from "./outline-view";
+import { RecentModificationsPanel } from "./recent-modifications";
+import { setUpToolbar } from "./toolbar";
 import { AdminPanel } from "./admin";
 import { ShareDialog, clearJoinHash, joinTokenFromHash, renderJoinForm } from "./share";
 
@@ -85,6 +90,7 @@ let markdownPreviewPanel: MarkdownPreviewPanel | null = null;
 let presenceRosterPanel: PresenceRosterPanel | null = null;
 let shortcutsHelpPanel: ShortcutsHelpPanel | null = null;
 let outlineViewPanel: OutlineViewPanel | null = null;
+let recentModificationsPanel: RecentModificationsPanel | null = null;
 let adminPanel: AdminPanel | null = null;
 let shareDialog: ShareDialog | null = null;
 let treeRefreshTimer: number | null = null;
@@ -387,12 +393,14 @@ async function moveToTrash(node: NodeOut): Promise<void> {
 async function deletePermanently(node: NodeOut): Promise<void> {
   if (!fileTree) return;
 
-  if (node.kind !== "folder" || !fileTree.isEmptyFolder(node.id)) {
-    announce(
-      node.kind !== "folder"
-        ? `Cannot permanently delete ${node.name}: files cannot be deleted, only moved to Trash.`
-        : `Cannot permanently delete ${node.name}: only empty folders can be permanently deleted.`,
-    );
+  if (node.kind === "folder" && !fileTree.isEmptyFolder(node.id)) {
+    announce(`Cannot permanently delete ${node.name}: only empty folders can be permanently deleted.`);
+    return;
+  }
+  // The server is the authority on whether a document is empty; this only
+  // saves closing the editor for nothing when the open document has text.
+  if (node.kind === "document" && currentDocument?.id === node.id && (currentModel?.getValueLength() ?? 0) > 0) {
+    announce(`Cannot permanently delete ${node.name}: only completely empty documents can be permanently deleted.`);
     return;
   }
 
@@ -505,30 +513,36 @@ async function renderApp(): Promise<void> {
         <h1>DualPen</h1>
         <div class="header-right">
           <span id="user-info"></span>
-          ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
-          <button id="logout-btn" type="button">Log out</button>
+          <div id="global-toolbar" class="global-toolbar" role="toolbar" aria-label="Global">
+            ${isGuest ? "" : '<button id="presence-btn" type="button">Who\'s online</button>'}
+            ${isGuest ? "" : '<button id="recent-btn" type="button">Recently modified</button>'}
+            <button id="settings-btn" type="button">Settings</button>
+            ${currentUser?.is_admin ? '<button id="admin-btn" type="button">Admin</button>' : ""}
+            <button id="logout-btn" type="button">Log out</button>
+          </div>
         </div>
       </header>
       <div class="panes">
         <section id="tree-pane" aria-label="File tree">
-          <div class="tree-toolbar">
-            <button id="new-folder-btn" type="button">New folder</button>
-            <button id="new-doc-btn" type="button">New document</button>
-            <button id="import-zip-btn" type="button">Import zip</button>
-            <input type="file" id="import-zip-input" accept=".zip" class="visually-hidden" />
-            <button id="export-zip-btn" type="button">Export zip</button>
+          <div id="folder-toolbar" class="folder-toolbar" role="toolbar" aria-label="Folder">
+            <div class="tree-toolbar">
+              <button id="new-folder-btn" type="button">New folder</button>
+              <button id="new-doc-btn" type="button">New document</button>
+              <button id="import-zip-btn" type="button">Import zip</button>
+              <button id="export-zip-btn" type="button">Export zip</button>
+            </div>
+            <div class="tree-toolbar tree-toolbar-secondary">
+              <button id="rename-btn" type="button" disabled>Rename</button>
+              <button id="move-btn" type="button" disabled>Move</button>
+              <button id="paste-btn" type="button" disabled hidden>Paste here</button>
+              <button id="cancel-move-btn" type="button" hidden>Cancel move</button>
+              <button id="delete-btn" type="button" disabled>Delete</button>
+              <button id="export-selected-zip-btn" type="button" disabled>Export selected as zip</button>
+            </div>
           </div>
-          <div class="tree-toolbar tree-toolbar-secondary">
-            <button id="rename-btn" type="button" disabled>Rename</button>
-            <button id="move-btn" type="button" disabled>Move</button>
-            <button id="paste-btn" type="button" disabled hidden>Paste here</button>
-            <button id="cancel-move-btn" type="button" hidden>Cancel move</button>
-            <button id="delete-btn" type="button" disabled>Delete</button>
-            <button id="export-selected-zip-btn" type="button" disabled>Export selected as zip</button>
-          </div>
+          <input type="file" id="import-zip-input" accept=".zip" class="visually-hidden" tabindex="-1" />
           <p id="move-status" class="tree-move-status" role="status"></p>
           <div id="tree-container"></div>
-          <div id="tree-announcer" role="status" class="visually-hidden"></div>
         </section>
         <section id="editor-pane" aria-label="Document editor">
           <div class="editor-toolbar">
@@ -537,13 +551,12 @@ async function renderApp(): Promise<void> {
             <span id="doc-collaborators" role="status"></span>
             ${isGuest ? "" : '<button id="share-btn" type="button">Share</button>'}
             <button id="outline-btn" type="button">Outline</button>
-            <button id="settings-btn" type="button">Settings</button>
-            ${currentUser?.is_admin ? '<button id="admin-btn" type="button">Admin</button>' : ""}
             <span id="save-status" role="status"></span>
           </div>
           <div id="editor-container" role="none"></div>
         </section>
       </div>
+      <div id="tree-announcer" role="status" class="visually-hidden"></div>
     </div>
   `;
 
@@ -642,6 +655,7 @@ async function renderApp(): Promise<void> {
   });
 
   setUpMonaco();
+  for (const toolbar of document.querySelectorAll<HTMLElement>('[role="toolbar"]')) setUpToolbar(toolbar);
   setUpChat();
   setUpSettings();
   setUpMarkdownPreview();
@@ -668,6 +682,7 @@ async function renderApp(): Promise<void> {
     // keep the default; the server still enforces its own name
   }
   setUpPresenceRoster();
+  setUpRecentModifications();
   setUpAdmin();
   setUpShare();
   setUpTreePolling();
@@ -715,6 +730,28 @@ function setUpChat(): void {
   }
 }
 
+// Monaco exposes text to screen readers in pages of this many lines (default
+// 500). VoiceOver reads the whole page rather than the cursor's line, so a page
+// of 1 makes "read the whole field" and "read the current line" coincide. The
+// cost is that a selection spanning lines rewrites the exposed text on every
+// move, and drops the middle lines, so other screen readers can't tell what was
+// selected. Hence a setting, with a per-OS default (see settings.ts).
+//
+// With more than one line, Monaco's EditContext input (Chrome and Edge only) has
+// to be off: it ignores the accessibilitySupport option and trims the exposed
+// text to 500 characters either side of the selection, so the text would still
+// change on every move. The textarea input, which Firefox and Safari always use,
+// doesn't trim when accessibilitySupport is "on".
+function screenReaderOptions(): monaco.editor.IEditorOptions {
+  const on = loadAccessibilitySupportPref();
+  const lines = on ? loadScreenReaderLines() : 500;
+  return {
+    accessibilitySupport: on ? "on" : "auto",
+    accessibilityPageSize: lines,
+    editContext: !on || lines === 1,
+  };
+}
+
 function setUpMonaco(): void {
   const container = document.querySelector<HTMLElement>("#editor-container");
   if (!container) return;
@@ -736,14 +773,8 @@ function setUpMonaco(): void {
     model: currentModel,
     automaticLayout: true,
     readOnly: true,
-    accessibilitySupport: loadAccessibilitySupportPref() ? "on" : "auto",
-    // Monaco fills its screen-reader textarea with a page of accessibilityPageSize
-    // lines (default 500), and VoiceOver reads that whole field rather than the
-    // line the cursor is on. A page of 1 makes the field hold only the current
-    // line, so "read the whole field" and "read the current line" coincide. The
-    // trade-off is that a screen reader can no longer review surrounding lines
-    // from the field - acceptable here, since the editor is line-oriented.
-    accessibilityPageSize: loadAccessibilitySupportPref() ? 1 : 500,
+    ...screenReaderOptions(),
+    wordWrap: loadWordWrapPref() ? "on" : "off",
     fontFamily: loadFontFamily(),
     fontSize: loadFontSize(),
   });
@@ -885,11 +916,14 @@ function setUpSettings(): void {
   // duplicate dialogs in the DOM (mirrors setUpChat()).
   if (!settingsPanel) {
     settingsPanel = new SettingsPanel({
-      onAccessibilitySupportChange: (on) => {
-        monacoEditor?.updateOptions({
-          accessibilitySupport: on ? "on" : "auto",
-          accessibilityPageSize: on ? 1 : 500,
-        });
+      onAccessibilitySupportChange: () => {
+        monacoEditor?.updateOptions(screenReaderOptions());
+      },
+      onScreenReaderLinesChange: () => {
+        monacoEditor?.updateOptions(screenReaderOptions());
+      },
+      onWordWrapChange: (on) => {
+        monacoEditor?.updateOptions({ wordWrap: on ? "on" : "off" });
       },
       onFontChange: (family, size) => {
         monacoEditor?.updateOptions({ fontFamily: family, fontSize: size });
@@ -936,6 +970,21 @@ function setUpPresenceRoster(): void {
 
   document.querySelector<HTMLButtonElement>("#presence-btn")!.addEventListener("click", () => {
     presenceRosterPanel?.open();
+  });
+}
+
+function setUpRecentModifications(): void {
+  // Same guarded-singleton reasoning as the other panels above.
+  if (!recentModificationsPanel) {
+    recentModificationsPanel = new RecentModificationsPanel({
+      getNodeById: (id) => fileTree?.getNode(id) ?? null,
+      onOpenDocument: (node) => void openDocument(node),
+      announce,
+    });
+  }
+
+  document.querySelector<HTMLButtonElement>("#recent-btn")!.addEventListener("click", () => {
+    void recentModificationsPanel?.open();
   });
 }
 
@@ -1001,10 +1050,13 @@ window.addEventListener("keydown", (e) => {
 });
 
 // On macOS, Option+letter composes a character (Option+W -> "∑"), so e.key
-// no longer names the letter. Fall back to the physical key code.
+// no longer names the letter. Fall back to the physical key code, but only
+// then: on AZERTY, Alt+W is physically KeyZ and must not match Alt+Z too.
 function isAltLetter(e: KeyboardEvent, letter: string): boolean {
   if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return false;
-  return e.key.toLowerCase() === letter || e.code === `Key${letter.toUpperCase()}`;
+  const key = e.key.toLowerCase();
+  if (/^[a-z]$/.test(key)) return key === letter;
+  return e.code === `Key${letter.toUpperCase()}`;
 }
 
 // Registered once at module scope, like the F6 handler above, so it works
@@ -1081,6 +1133,30 @@ window.addEventListener("keydown", (e) => {
 
   e.preventDefault();
   outlineViewPanel?.open();
+});
+
+// Alt+M: recently modified files. Members only: guests have access to just
+// one document, and the panel is never created for them.
+window.addEventListener("keydown", (e) => {
+  if (!isAltLetter(e, "m")) return;
+
+  e.preventDefault();
+  if (currentUser?.is_guest) return;
+  void recentModificationsPanel?.open();
+});
+
+// Alt+Z: toggle word wrap. Ignored while a dialog is open, since the Settings
+// dialog shows the same option and the live region is inert behind a modal.
+window.addEventListener("keydown", (e) => {
+  if (!isAltLetter(e, "z")) return;
+  if (!monacoEditor || document.querySelector("dialog[open]")) return;
+
+  e.preventDefault();
+  if (e.repeat) return;
+  const on = !loadWordWrapPref();
+  saveWordWrapPref(on);
+  monacoEditor.updateOptions({ wordWrap: on ? "on" : "off" });
+  announce(`Word wrap ${on ? "on" : "off"}`);
 });
 
 // F1 (or Alt+F1 as a fallback, since some browsers/OSes intercept bare F1

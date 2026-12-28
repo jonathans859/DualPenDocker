@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from server.app import share_service
 from server.app.db import init_db
 from server.app.limits import BodySizeLimitMiddleware
-from server.app.routers import admin, auth, documents, presence, share, sync
+from server.app.routers import admin, auth, documents, modifications, presence, share, sync
 
 
 @asynccontextmanager
@@ -46,5 +46,6 @@ app.include_router(admin.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
 app.include_router(documents.chat_router, prefix="/api")
 app.include_router(presence.router, prefix="/api")
+app.include_router(modifications.router, prefix="/api")
 app.include_router(share.router, prefix="/api")
 app.include_router(sync.router)

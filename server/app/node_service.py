@@ -1,11 +1,11 @@
 import datetime
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from server.app import docstore
-from server.app.models import Node
+from server.app.models import ChatMessage, DocModification, Node, ShareLink
 
 
 class NodeNotFoundError(Exception):
@@ -25,6 +25,10 @@ class NotAFolderError(Exception):
 
 
 class NotEmptyError(Exception):
+    pass
+
+
+class NotInTrashError(Exception):
     pass
 
 
@@ -168,3 +172,32 @@ async def delete_node(db: AsyncSession, node_id: str) -> None:
 
     await db.delete(node)
     await db.commit()
+
+
+async def delete_empty_document(db: AsyncSession, node: Node, trash_name: str, live_content: str | None) -> None:
+    """Permanently delete a document that sits in Trash and holds no characters at
+    all (even whitespace blocks it). `live_content` is the open room's text, which
+    can be ahead of disk; None means read the stored blob."""
+    if node.kind != "document":
+        raise NodeNotFoundError(f"node '{node.id}' is not a document")
+    if (await get_ancestor_path(db, node))[:1] != [trash_name]:
+        raise NotInTrashError("only documents in Trash can be permanently deleted")
+
+    content = live_content
+    if content is None:
+        try:
+            content = docstore.read_document(node.blob_path) if node.blob_path else ""
+        except FileNotFoundError:
+            content = ""
+    if content != "":
+        raise NotEmptyError("document is not empty")
+
+    # Guest grants stay: those guests were cut off when the doc was trashed, and
+    # the grant row is what keeps them out of the admin user list.
+    for model in (ChatMessage, ShareLink, DocModification):
+        await db.execute(delete(model).where(model.doc_id == node.id))
+    blob_path = node.blob_path
+    await db.delete(node)
+    await db.commit()
+    if blob_path:
+        docstore.delete_document(blob_path)
